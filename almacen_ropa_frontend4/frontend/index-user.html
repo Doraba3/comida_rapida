@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>🍔 Tienda - Cliente</title>
+  <link rel="stylesheet" href="styles-user.css">
+</head>
+
+<body class="dark">
+  <header class="topbar">
+    <div class="brand">🍔 Tienda de Comidas Rápidas</div>
+    <div class="right-area">
+      <button id="open-kiosk-cart" class="pill">
+        🛒 Carrito (<span id="kiosk-count">0</span>)
+      </button>
+      <button id="logout-btn" class="pill red">Cerrar Sesión</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="cliente" class="view">
+      <h2>Menú disponible</h2>
+      <div class="kiosk-tools">
+        <input id="kiosk-search" placeholder="Buscar producto o categoría..." />
+      </div>
+
+      <div id="kiosk-grid" class="product-grid"></div>
+    </section>
+  </main>
+
+  <!-- 🛒 PANEL DEL CARRITO -->
+  <div id="drawer" class="drawer hidden">
+    <div class="drawer-head">
+      <h3>Tu carrito</h3>
+      <button id="close-drawer" class="close-btn">×</button>
+    </div>
+
+    <div id="drawer-items" class="drawer-body"></div>
+
+    <div class="drawer-totals">
+      <div>Subtotal <span id="drawer-sub">$0</span></div>
+      <div>IVA (19%) <span id="drawer-iva">$0</span></div>
+      <div class="total">Total <strong id="drawer-total">$0</strong></div>
+      <button id="confirm-order" class="accent">Finalizar pedido</button>
+    </div>
+  </div>
+
+    <!-- 🧾 MODAL DE CONFIRMACIÓN -->
+  <div id="order-modal" class="modal hidden">
+    <div class="modal-content">
+      <h3>Confirmar pedido</h3>
+      <form id="order-form">
+        <label>Persona que recibe</label>
+        <input type="text" id="order-name" required placeholder="Nombre completo">
+
+        <label>Dirección</label>
+        <input type="text" id="order-address" required placeholder="Ej: Calle 123 #45-67">
+
+        <label>Barrio</label>
+        <input type="text" id="order-neighborhood" required placeholder="Ej: El Prado">
+
+        <label>Medio de pago</label>
+        <select id="order-payment" required>
+          <option value="">Selecciona una opción</option>
+          <option value="Efectivo">Efectivo</option>
+          <option value="Transferencia">Transferencia</option>
+        </select>
+
+        <div class="modal-actions">
+          <button type="submit" class="confirm-btn">Confirmar pedido</button>
+          <button type="button" id="cancel-order" class="cancel-btn">Cancelar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- ================== SCRIPT ================== -->
+  <script>
+  document.addEventListener("DOMContentLoaded", () => {
+    const API_URL = "http://localhost:4000/api/products";
+    const kioskGrid = document.getElementById("kiosk-grid");
+    const drawer = document.getElementById("drawer");
+    const drawerItems = document.getElementById("drawer-items");
+    const drawerSub = document.getElementById("drawer-sub");
+    const drawerIVA = document.getElementById("drawer-iva");
+    const drawerTotal = document.getElementById("drawer-total");
+    const openCartBtn = document.getElementById("open-kiosk-cart");
+    const closeDrawerBtn = document.getElementById("close-drawer");
+    // ================== FORMULARIO DE PEDIDO ==================
+    const modal = document.getElementById("order-modal");
+    const cancelOrderBtn = document.getElementById("cancel-order");
+    const orderForm = document.getElementById("order-form");
+    const confirmOrderBtn = document.getElementById("confirm-order");
+    const finalizarBtn = document.getElementById("confirm-order");
+
+    // Mostrar formulario al presionar "Finalizar pedido"
+    document.getElementById("confirm-order").addEventListener("click", () => {
+      modal.classList.remove("hidden");
+    });
+
+    // Cancelar formulario
+    cancelOrderBtn.addEventListener("click", () => {
+      modal.classList.add("hidden");
+    });
+
+    // Enviar formulario
+    orderForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+
+      const nombre = document.getElementById("order-name").value;
+      const direccion = document.getElementById("order-address").value;
+      const barrio = document.getElementById("order-neighborhood").value;
+      const pago = document.getElementById("order-payment").value;
+
+      const carrito = JSON.parse(localStorage.getItem("carrito")) || [];
+      if (carrito.length === 0) {
+        alert("Tu carrito está vacío.");
+        return;
+      }
+
+      // Datos del pedido simulados
+      const pedido = {
+        nombre,
+        direccion,
+        barrio,
+        medio_pago: pago,
+        productos: carrito,
+      };
+
+// Enviar pedido al backend
+fetch("http://localhost:4000/api/orders", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(pedido)
+})
+  .then((res) => res.json())
+  .then((data) => {
+    console.log("✅ Pedido guardado:", data);
+    alert("✅ Pedido realizado con éxito. ¡Gracias por tu compra!");
+  })
+  .catch((err) => {
+    console.error("❌ Error al guardar pedido:", err);
+    alert("Error al guardar tu pedido. Intenta nuevamente.");
+  });
+
+
+      // Limpiar carrito
+      localStorage.removeItem("carrito");
+      actualizarContadorCarrito();
+      renderizarCarrito();
+
+      // Cerrar modal y carrito
+      modal.classList.add("hidden");
+      drawer.classList.remove("open");
+      setTimeout(() => drawer.classList.add("hidden"), 300);
+
+      alert("✅ Pedido realizado con éxito. ¡Gracias por tu compra!");
+    });
+
+    // ================== CARGAR PRODUCTOS ==================
+    async function cargarProductos() {
+      try {
+        const res = await fetch(API_URL);
+        const productos = await res.json();
+        kioskGrid.innerHTML = "";
+
+        if (productos.length === 0) {
+          kioskGrid.innerHTML = "<p>No hay productos disponibles.</p>";
+          return;
+        }
+
+        productos.forEach((p) => {
+          const card = document.createElement("div");
+          card.className = "product-card";
+          card.innerHTML = `
+            <div class="product-info">
+              ${p.image ? `<img src="http://localhost:4000${p.image}" alt="${p.name}" class="product-img">` : ""}
+              <h4>${p.name}</h4>
+              <p class="cat">${p.cat || "Sin categoría"}</p>
+              <p class="price">$${p.price}</p>
+              <button class="add-cart-btn" onclick="agregarAlCarrito(${p.id}, '${p.name}', ${p.price})">🛒 Agregar</button>
+            </div>
+          `;
+          kioskGrid.appendChild(card);
+        });
+      } catch (err) {
+        console.error("❌ Error al obtener productos:", err);
+        kioskGrid.innerHTML = "<p>Error al cargar productos.</p>";
+      }
+    }
+
+    // ================== CARRITO ==================
+    window.agregarAlCarrito = function (id, name, price) {
+      let carrito = JSON.parse(localStorage.getItem("carrito")) || [];
+      carrito.push({ id, name, price });
+      localStorage.setItem("carrito", JSON.stringify(carrito));
+      actualizarContadorCarrito();
+      renderizarCarrito();
+    };
+
+    function actualizarContadorCarrito() {
+      const carrito = JSON.parse(localStorage.getItem("carrito")) || [];
+      document.getElementById("kiosk-count").textContent = carrito.length;
+    }
+
+    function renderizarCarrito() {
+      const carrito = JSON.parse(localStorage.getItem("carrito")) || [];
+      drawerItems.innerHTML = "";
+
+      if (carrito.length === 0) {
+        drawerItems.innerHTML = "<p>Tu carrito está vacío.</p>";
+        drawerSub.textContent = "$0";
+        drawerIVA.textContent = "$0";
+        drawerTotal.textContent = "$0";
+        return;
+      }
+
+      carrito.forEach((item, index) => {
+        const div = document.createElement("div");
+        div.classList.add("cart-item");
+        div.innerHTML = `
+          <span>${item.name}</span>
+          <span>$${item.price}</span>
+          <button class="remove-btn" onclick="eliminarDelCarrito(${index})">✖</button>
+        `;
+        drawerItems.appendChild(div);
+      });
+
+      calcularTotales(carrito);
+    }
+
+    window.eliminarDelCarrito = function (index) {
+      let carrito = JSON.parse(localStorage.getItem("carrito")) || [];
+      carrito.splice(index, 1);
+      localStorage.setItem("carrito", JSON.stringify(carrito));
+      actualizarContadorCarrito();
+      renderizarCarrito();
+    };
+
+    function calcularTotales(carrito) {
+      const subtotal = carrito.reduce((acc, item) => acc + (item.price * 0.81), 0);
+      const iva = carrito.reduce((acc, item) => acc + (item.price * 0.19), 0);
+      const total = subtotal + iva;
+
+      drawerSub.textContent = `$${subtotal.toFixed(2)}`;
+      drawerIVA.textContent = `$${iva.toFixed(2)}`;
+      drawerTotal.textContent = `$${total.toFixed(2)}`;
+    }
+
+    // ================== EVENTOS ==================
+    openCartBtn.addEventListener("click", () => {
+      console.log("🛒 Carrito abierto");
+      drawer.classList.add("open");
+      drawer.classList.remove("hidden");
+      renderizarCarrito();
+    });
+
+    closeDrawerBtn.addEventListener("click", () => {
+      drawer.classList.remove("open");
+      setTimeout(() => drawer.classList.add("hidden"), 300);
+    });
+
+    // ================== CERRAR SESIÓN ==================
+    const logoutBtn = document.getElementById("logout-btn");
+    logoutBtn.addEventListener("click", () => {
+      if (confirm("¿Seguro que deseas cerrar sesión?")) {
+        localStorage.clear();
+        sessionStorage.clear();
+        window.location.href = "login.html";
+      }
+    });
+
+    // Inicializar
+    cargarProductos();
+    actualizarContadorCarrito();
+  });
+  </script>
+</body>
+</html>

@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>🍔 Tienda - Administrador</title>
+  <link rel="stylesheet" href="styles-admin.css">
+</head>
+
+<body class="dark">
+  <header class="topbar">
+    <div class="brand">🍔 Tienda de Comidas Rápidas</div>
+    <div class="right-area">
+      <button id="logout-btn" class="pill red">Cerrar Sesión</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="admin" class="view">
+      <h2>Dashboard administrador</h2>
+
+      <div class="dashboard">
+        <div class="card metrics">
+          <h3>Métricas</h3>
+          <div class="metric"><span>Pedidos</span> <strong id="metric-orders">0</strong></div>
+          <div class="metric"><span>Ventas</span> <strong id="metric-sales">$0</strong></div>
+          <div class="metric"><span>Clientes</span> <strong id="metric-clients">0</strong></div>
+        </div>
+      </div>
+
+      <div class="tables">
+        <!-- PRODUCTOS -->
+        <div class="table-card">
+          <h3>Productos</h3>
+          <div class="table-actions">
+            <input id="product-search" placeholder="Buscar producto..." />
+            <select id="filter-cat">
+              <option value="">Todas las categorías</option>
+            </select>
+            <button id="add-product-btn" class="add-btn">+ Agregar producto</button>
+          </div>
+
+          <table id="products-table" class="simple-table">
+            <thead>
+              <tr>
+                <th>ID</th><th>Nombre</th><th>Categoría</th><th>Precio</th><th>Imagen</th><th>Estado</th><th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+
+        <!-- 🧾 TABLA DE PEDIDOS -->
+        <div class="table-card wide">
+          <h3>Pedidos en curso</h3>
+          <div class="table-actions">
+            <input id="order-search" placeholder="Buscar por cliente..." />
+            <button id="clear-orders-btn" class="btn-clear">🧹 Limpiar pedidos</button>
+          </div>
+
+          <table id="orders-table" class="simple-table">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Cliente</th>
+                <th>Dirección</th>
+                <th>Barrio</th>
+                <th>Pago</th>
+                <th>Total</th>
+                <th>Estado</th>
+                <th>Acciones</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ MODAL NUEVO PRODUCTO ============ -->
+  <div id="modal" class="modal hidden">
+    <div class="modal-content">
+      <div class="modal-header">
+        <span>Agregar nuevo producto</span>
+        <button id="close-modal">×</button>
+      </div>
+
+      <div class="modal-body">
+        <form id="new-product-form" enctype="multipart/form-data">
+          <input type="text" id="product-name" placeholder="Nombre del producto" required>
+          <textarea id="product-desc" placeholder="Categoría o descripción" rows="3" required></textarea>
+          <input type="number" id="product-price" placeholder="Precio ($)" min="0" step="0.01" required>
+
+          <div id="drop-zone" class="drop-zone">
+            Arrastra una imagen aquí o haz clic para seleccionarla
+            <input type="file" id="product-img" accept="image/*" style="display:none;">
+            <img id="preview" src="" alt="" hidden>
+          </div>
+
+          <button type="submit">Guardar producto</button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = "http://localhost:4000/api/products";
+
+    const modal = document.getElementById('modal');
+    const openBtn = document.getElementById('add-product-btn');
+    const closeBtn = document.getElementById('close-modal');
+    const form = document.getElementById('new-product-form');
+    const productsTable = document.querySelector("#products-table tbody");
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('product-img');
+    const preview = document.getElementById('preview');
+    const clearOrdersBtn = document.getElementById("clear-orders-btn");
+
+    // Modal de productos
+    openBtn.addEventListener('click', () => modal.classList.remove('hidden'));
+    closeBtn.addEventListener('click', () => modal.classList.add('hidden'));
+
+    // Imagen previa
+    dropZone.addEventListener('click', () => fileInput.click());
+    dropZone.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      dropZone.classList.add('dragover');
+    });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+    dropZone.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dropZone.classList.remove('dragover');
+      handleFile(e.dataTransfer.files[0]);
+    });
+    fileInput.addEventListener('change', (e) => handleFile(e.target.files[0]));
+
+    function handleFile(file) {
+      if (!file || !file.type.startsWith('image/')) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        preview.src = e.target.result;
+        preview.hidden = false;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Mostrar productos
+    async function mostrarProductos() {
+      const res = await fetch(API_URL);
+      const productos = await res.json();
+      productsTable.innerHTML = "";
+      productos.forEach((p) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${p.id}</td>
+          <td>${p.name}</td>
+          <td>${p.cat || "Sin categoría"}</td>
+          <td>$${p.price}</td>
+          <td>${p.image ? `<img src="http://localhost:4000${p.image}" class="img-table">` : "Sin imagen"}</td>
+          <td>${p.available ? "Disponible" : "No disponible"}</td>
+          <td><button class="delete-btn" onclick="eliminarProducto(${p.id})">Eliminar</button></td>
+        `;
+        productsTable.appendChild(row);
+      });
+    }
+
+    // Crear producto
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("product-name").value;
+      const cat = document.getElementById("product-desc").value;
+      const price = document.getElementById("product-price").value;
+      const available = 1;
+      const imageFile = fileInput.files[0];
+
+      const formData = new FormData();
+      formData.append("name", name);
+      formData.append("cat", cat);
+      formData.append("price", price);
+      formData.append("available", available);
+      if (imageFile) formData.append("image", imageFile);
+
+      const res = await fetch(API_URL, { method: "POST", body: formData });
+      if (res.ok) {
+        alert("✅ Producto creado correctamente");
+        form.reset();
+        preview.hidden = true;
+        modal.classList.add("hidden");
+        mostrarProductos();
+      }
+    });
+
+    // Eliminar producto
+    async function eliminarProducto(id) {
+      if (!confirm("¿Seguro que deseas eliminar este producto?")) return;
+      await fetch(`${API_URL}/${id}`, { method: "DELETE" });
+      mostrarProductos();
+    }
+
+    // Cerrar sesión
+    document.getElementById("logout-btn").addEventListener("click", () => {
+      if (confirm("¿Seguro que deseas cerrar sesión?")) {
+        localStorage.clear();
+        sessionStorage.clear();
+        window.location.href = "login.html";
+      }
+    });
+
+    // Cargar métricas
+    async function cargarMetricas() {
+      const res = await fetch("http://localhost:4000/api/metrics");
+      const data = await res.json();
+      document.getElementById("metric-orders").textContent = data.total_pedidos;
+      document.getElementById("metric-sales").textContent = `$${data.total_ventas}`;
+      document.getElementById("metric-clients").textContent = data.total_clientes;
+    }
+
+    // Cargar pedidos
+    async function cargarPedidos() {
+      const tbody = document.querySelector("#orders-table tbody");
+      const res = await fetch("http://localhost:4000/api/orders");
+      const pedidos = await res.json();
+      tbody.innerHTML = "";
+
+      if (pedidos.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;">No hay pedidos registrados.</td></tr>`;
+        return;
+      }
+
+      pedidos.forEach((p) => {
+        const row = document.createElement("tr");
+        row.innerHTML = `
+          <td>${p.id}</td>
+          <td>${p.nombre_cliente}</td>
+          <td>${p.direccion}</td>
+          <td>${p.barrio || "-"}</td>
+          <td>${p.medio_pago}</td>
+          <td>$${p.total}</td>
+          <td>${p.estado}</td>
+          <td>
+            ${
+              p.estado === "En curso"
+                ? `
+                  <button class="reject-btn" onclick="actualizarPedido(${p.id}, 'Rechazado')">Rechazar</button>
+                  <button class="send-btn" onclick="actualizarPedido(${p.id}, 'Enviado')">Enviado</button>
+                `
+                : `<span class="estado">${p.estado}</span>`
+            }
+          </td>
+        `;
+        tbody.appendChild(row);
+      });
+    }
+
+    // Actualizar pedido
+    async function actualizarPedido(id, estado) {
+      await fetch(`http://localhost:4000/api/orders/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ estado }),
+      });
+      cargarPedidos();
+      cargarMetricas();
+    }
+
+    // Limpiar pedidos
+    clearOrdersBtn.addEventListener("click", async () => {
+      if (!confirm("⚠️ Esto eliminará todos los pedidos. ¿Continuar?")) return;
+      await fetch("http://localhost:4000/api/orders", { method: "DELETE" });
+      cargarPedidos();
+      cargarMetricas();
+      alert("🧹 Todos los pedidos fueron eliminados.");
+    });
+
+    document.addEventListener("DOMContentLoaded", () => {
+      mostrarProductos();
+      cargarPedidos();
+      cargarMetricas();
+    });
+  </script>
+
+  <style>
+    .img-table { width: 60px; height: 60px; border-radius: 8px; object-fit: cover; }
+    .reject-btn, .send-btn, .btn-clear {
+      border: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 0.85em;
+      color: #fff;
+      transition: opacity 0.2s ease;
+    }
+    .reject-btn { background: #ff4d4d; }
+    .send-btn { background: #00cc70; }
+    .btn-clear { background: #555; margin-left: 10px; }
+    .reject-btn:hover, .send-btn:hover, .btn-clear:hover { opacity: 0.8; }
+  </style>
+</body>
+</html>
